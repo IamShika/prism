@@ -262,6 +262,21 @@ fun main() {
             f.map { Math.round(it * 32768f) } == listOf(32767, -32768, 1, 2, 3, 4))
         PcmFormat.toStereoFloat(floatArrayOf(0.25f, -0.5f, 9f, 9f, 0.1f, 0.2f, 9f, 9f), 2, 4, f)
         check("Surround floats keep front left and right", f.take(4) == listOf(0.25f, -0.5f, 0.1f, 0.2f))
+        // decoders that hand out sound in other ways (a WAV file keeps its own format)
+        fun bytes(vararg v: Int) = java.nio.ByteBuffer.wrap(ByteArray(v.size) { v[it].toByte() })
+        val fl = FloatArray(8)
+        val b24 = bytes(0x00, 0x00, 0x40, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x80, 0xFF, 0xFF, 0x7F) // 0.5, -1/8388608, -1.0, max
+        check("24-bit packed: 4 samples", PcmFormat.toFloats(b24, PcmFormat.ENC_24BIT_PACKED, fl) == 4)
+        check("24-bit packed values", fl[0] == 0.5f && fl[1] == -1f / 8388608f && fl[2] == -1f && fl[3] == 8388607f / 8388608f, fl.take(4).toString())
+        val b32 = bytes(0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x80) // 0.5, -1.0
+        check("32-bit whole numbers", PcmFormat.toFloats(b32, PcmFormat.ENC_32BIT, fl) == 2 && fl[0] == 0.5f && fl[1] == -1f)
+        val bf = java.nio.ByteBuffer.allocate(8).order(java.nio.ByteOrder.LITTLE_ENDIAN).putFloat(0.25f).putFloat(-0.75f).also { it.flip() }
+        check("32-bit float", PcmFormat.toFloats(bf, PcmFormat.ENC_FLOAT, fl) == 2 && fl[0] == 0.25f && fl[1] == -0.75f)
+        val b16 = bytes(0x00, 0x80, 0xFF, 0x7F, 0x00, 0x40, 0xFF) // -1.0, 32767/32768, 0.5, and a half sample that is dropped
+        check("16-bit", PcmFormat.toFloats(b16, PcmFormat.ENC_16BIT, fl) == 3 && fl[0] == -1f && fl[1] == 32767f / 32768f && fl[2] == 0.5f)
+        check("Unknown sound format is refused, not turned into noise", PcmFormat.toFloats(bytes(1, 2, 3, 4), 3, fl) == -1)
+        val shifted = bytes(9, 9, 0x00, 0x40, 9).also { it.position(2).limit(4) }
+        check("Reading starts at the buffer position", PcmFormat.toFloats(shifted, PcmFormat.ENC_16BIT, fl) == 1 && fl[0] == 0.5f)
         check("Floating-point sound is scaled and can't overflow", out[0].toInt() in 16380..16390 && out[1].toInt() in -16390..-16380 && out[2].toInt() == 32767 && out[3].toInt() == -32768)
     }
 

@@ -51,6 +51,48 @@ object PcmFormat {
         }
     }
 
+    // The numbers Android's AudioFormat uses for the ways a decoder can hand out sound.
+    const val ENC_16BIT = 2
+    const val ENC_FLOAT = 4
+    const val ENC_24BIT_PACKED = 21
+    const val ENC_32BIT = 22
+
+    /**
+     * Turns the sound left in [buffer] (from its position to its limit, little-endian) into floats (-1..1), one per sample, all channels interleaved.
+     * [encoding] says how the sound is stored. Returns how many samples were written to [out], or -1 for a way of storing sound we can't read
+     * (better to stop than to turn it into noise). [out] must be big enough.
+     */
+    fun toFloats(buffer: ByteBuffer, encoding: Int, out: FloatArray): Int {
+        buffer.order(ByteOrder.LITTLE_ENDIAN)
+        when (encoding) {
+            ENC_16BIT -> {
+                val n = buffer.remaining() / 2
+                for (i in 0 until n) out[i] = buffer.getShort(buffer.position() + i * 2) / 32768f
+                return n
+            }
+            ENC_FLOAT -> {
+                val n = buffer.remaining() / 4
+                for (i in 0 until n) out[i] = buffer.getFloat(buffer.position() + i * 4)
+                return n
+            }
+            ENC_24BIT_PACKED -> {
+                val n = buffer.remaining() / 3
+                for (i in 0 until n) {
+                    val p = buffer.position() + i * 3
+                    val v = (buffer.get(p).toInt() and 0xFF) or ((buffer.get(p + 1).toInt() and 0xFF) shl 8) or (buffer.get(p + 2).toInt() shl 16)
+                    out[i] = v / 8388608f
+                }
+                return n
+            }
+            ENC_32BIT -> {
+                val n = buffer.remaining() / 4
+                for (i in 0 until n) out[i] = (buffer.getInt(buffer.position() + i * 4) / 2147483648.0).toFloat()
+                return n
+            }
+            else -> return -1
+        }
+    }
+
     /** Stereo floats (-1..1) from 16-bit sound with any number of channels. 16-bit values divide by 32768, so they come back exactly when multiplied again. */
     fun toStereoFloat(input: ShortArray, frames: Int, channels: Int, out: FloatArray) {
         if (channels <= 0) return

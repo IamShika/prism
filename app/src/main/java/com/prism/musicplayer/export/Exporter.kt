@@ -54,13 +54,13 @@ object Exporter {
         val temp = File(folder, "export.tmp")
         val work = Work()
         try {
-            val lengthMs = if (endMs in 1 until song.durationMs) endMs else song.durationMs
-            val rate = ExportDecoder.decode(app, song.uri, lengthMs, onProgress, { job?.isActive == false }) { sampleRate, samples, frames ->
+            val rate = ExportDecoder.decode(app, song.uri, startMs, endMs, song.durationMs, onProgress, { job?.isActive == false }) { sampleRate, position, samples, frames ->
                 try {
                     var trimmer = work.trimmer
                     if (trimmer == null) {
                         val (from, to) = ExportPlan.frameRange(startMs, endMs, sampleRate)
-                        trimmer = FrameTrimmer(from, to)
+                        checkSpace(app, ExportPlan.estimateBytes(format, minOf(to, song.durationMs * sampleRate / 1000) - from, sampleRate))
+                        trimmer = FrameTrimmer(from, to, position)
                         work.trimmer = trimmer
                         work.encoder = createEncoder(format, temp, sampleRate)
                     }
@@ -91,12 +91,20 @@ object Exporter {
         } catch (e: LinkageError) { // the MP3 library is missing for this phone's processor
             ExportResult(false, "${format.label} isn't available on this phone. Try FLAC or WAV.")
         } catch (e: IOException) {
-            ExportResult(false, "The file couldn't be saved. Is the phone out of space?")
+            ExportResult(false, "The file couldn't be read or saved: ${e.message ?: e.javaClass.simpleName}")
         } catch (e: Exception) {
             ExportResult(false, "Export failed: ${e.message ?: e.javaClass.simpleName}")
         } finally {
             work.encoder?.abort()
             temp.delete()
+        }
+    }
+
+    /** The finished file is first built in the app's cache and then copied, so the phone needs room for it twice. */
+    private fun checkSpace(context: Context, bytes: Long) {
+        val free = context.cacheDir.usableSpace
+        if (free < bytes * 2 + (50L shl 20)) {
+            throw IOException("Not enough free space: about ${bytes * 2 shr 20} MB needed, ${free shr 20} MB free")
         }
     }
 

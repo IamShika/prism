@@ -172,8 +172,11 @@ fun main(args: Array<String>) {
         val past = FrameTrimmer(5000, 6000)
         check("Trimmer skips whole pieces before the start", past.next(1000) == Pair(0, 0) && !past.done)
         check("Trimmer starts in the middle of a piece", FrameTrimmer(300).next(1000) == Pair(300, 700))
+        val skipped = FrameTrimmer(5000, 6000, firstFrame = 4500)
+        check("Trimmer knows the decoder skipped ahead", skipped.next(1000) == Pair(500, 500) && skipped.next(1000) == Pair(0, 500) && skipped.done)
         check("Trimmer with end before start keeps nothing", FrameTrimmer(100, 100).next(50).second == 0)
     }
+    check("Size guesses", ExportPlan.estimateBytes(ExportFormat.WAV_32F, 1000, 44100) == 8000L && ExportPlan.estimateBytes(ExportFormat.MP3_320, 44100, 44100) == 40000L)
     check("Marker range in frames", ExportPlan.frameRange(1500, 90000, 44100) == Pair(66150L, 3969000L))
     check("End marker 0 means to the end", ExportPlan.frameRange(0, 0, 48000) == Pair(0L, Long.MAX_VALUE))
     check("MP3 output rates", listOf(8000, 22050, 32000, 44100, 48000, 88200, 96000, 176400, 192000).map { ExportPlan.mp3OutRate(it) }

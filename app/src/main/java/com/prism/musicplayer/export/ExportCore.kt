@@ -38,8 +38,8 @@ fun createEncoder(format: ExportFormat, file: File, sampleRate: Int): AudioEncod
 }
 
 /** Keeps only the frames from [startFrame] up to (not including) [endFrame] of a stream that arrives in pieces. */
-class FrameTrimmer(private val startFrame: Long, private val endFrame: Long = Long.MAX_VALUE) {
-    private var position = 0L
+class FrameTrimmer(private val startFrame: Long, private val endFrame: Long = Long.MAX_VALUE, firstFrame: Long = 0L) {
+    private var position = firstFrame // the song's frame number of the first piece (not 0 when the decoder skipped ahead)
 
     /** True once everything wanted has been seen, so the decoder can stop. */
     val done: Boolean get() = position >= endFrame
@@ -55,6 +55,16 @@ class FrameTrimmer(private val startFrame: Long, private val endFrame: Long = Lo
 }
 
 object ExportPlan {
+
+    /** About how many bytes the finished file takes, with a safe (large) guess for FLAC. */
+    fun estimateBytes(format: ExportFormat, frames: Long, sampleRate: Int): Long = when (format) {
+        ExportFormat.WAV_16 -> frames * 4
+        ExportFormat.WAV_24 -> frames * 6
+        ExportFormat.WAV_32F -> frames * 8
+        ExportFormat.FLAC_16 -> frames * 4
+        ExportFormat.FLAC_24 -> frames * 6
+        ExportFormat.MP3_320 -> frames * 40_000 / sampleRate
+    }
 
     /** The first frame to keep and the frame to stop at (exclusive) for markers in milliseconds. An end of 0 means "to the end". */
     fun frameRange(startMs: Long, endMs: Long, sampleRate: Int): Pair<Long, Long> {
