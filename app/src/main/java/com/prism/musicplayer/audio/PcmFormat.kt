@@ -51,6 +51,26 @@ object PcmFormat {
         }
     }
 
+    /** Stereo floats (-1..1) from 16-bit sound with any number of channels. 16-bit values divide by 32768, so they come back exactly when multiplied again. */
+    fun toStereoFloat(input: ShortArray, frames: Int, channels: Int, out: FloatArray) {
+        if (channels <= 0) return
+        for (f in 0 until frames) {
+            val l = input[f * channels] / 32768f
+            out[f * 2] = l
+            out[f * 2 + 1] = if (channels == 1) l else input[f * channels + 1] / 32768f
+        }
+    }
+
+    /** Stereo floats from floating-point sound with any number of channels (surround keeps front left and right). */
+    fun toStereoFloat(input: FloatArray, frames: Int, channels: Int, out: FloatArray) {
+        if (channels <= 0) return
+        for (f in 0 until frames) {
+            val l = input[f * channels]
+            out[f * 2] = l
+            out[f * 2 + 1] = if (channels == 1) l else input[f * channels + 1]
+        }
+    }
+
     /** Same, for decoders that give floating-point sound (-1..1). */
     fun toStereo(input: FloatArray, frames: Int, channels: Int, out: ShortArray) {
         if (channels <= 0) return

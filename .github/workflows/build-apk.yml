@@ -26,6 +26,10 @@ jobs:
       - name: Accept Android SDK licences
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
+      # The MP3 encoder is C code, built with the Android NDK and CMake. Same versions as app/build.gradle.kts.
+      - name: Install NDK and CMake
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null || true
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"

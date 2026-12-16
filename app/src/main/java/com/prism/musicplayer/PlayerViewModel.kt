@@ -39,6 +39,8 @@ import com.prism.musicplayer.data.SortMode
 import com.prism.musicplayer.data.TrackMarker
 import com.prism.musicplayer.data.TrackMarkers
 import com.prism.musicplayer.data.WaveformCache
+import com.prism.musicplayer.export.ExportFormat
+import com.prism.musicplayer.export.Exporter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -107,6 +109,9 @@ data class PlayerUiState(
     val scratchReady: Boolean = false,
     val scratchBusy: Boolean = false,
     val scratching: Boolean = false,  // true while the scratch engine is making the sound instead of the normal player
+    // Export of the current song to a new file
+    val exporting: Boolean = false,
+    val exportProgress: Float = 0f,
     // Library
     val view: LibraryView = LibraryView.SONGS,
     val openFolder: String? = null,   // the opened album (only matters on the Albums page)
@@ -624,6 +629,43 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         seekHoldJob?.cancel()
         seekHoldJob = null
         endScrub()
+    }
+
+    // ------------------------------------------------------------------ export
+
+    private var exportJob: Job? = null
+
+    /**
+     * Saves the current song as a new file in [format] (in Music/Prism Exports). With [useMarkers] only the part
+     * between its start and end markers. The result is announced with a message.
+     */
+    fun export(format: ExportFormat, useMarkers: Boolean) {
+        if (exportJob?.isActive == true) return
+        val current = _state.value
+        val song = current.currentSong ?: return
+        val marker = if (useMarkers) current.markers else TrackMarker()
+        _state.update { it.copy(exporting = true, exportProgress = 0f) }
+        exportJob = viewModelScope.launch {
+            var lastShown = 0f
+            try {
+                val result = Exporter.export(getApplication(), song, format, marker.startMs, marker.endMs) { progress ->
+                    if (progress - lastShown >= 0.01f) {
+                        lastShown = progress
+                        _state.update { it.copy(exportProgress = progress) }
+                    }
+                }
+                say(result.message)
+            } catch (e: CancellationException) {
+                say("Export cancelled. Nothing was saved.")
+                throw e
+            } finally {
+                _state.update { it.copy(exporting = false) }
+            }
+        }
+    }
+
+    fun cancelExport() {
+        exportJob?.cancel()
     }
 
     // -------------------------------------------------------------------- tempo

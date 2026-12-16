@@ -30,6 +30,7 @@ Needs Android 8.0 or newer.
 | ✅ | BPM detector: finds a song's tempo from the audio (or tap along), saved per song, shown in the song list | Done in v0.7 |
 | ✅ | Waveform view: whole-song bar and a zoomed 10-second scroller, drag to scrub (you hear it), hold buttons to rewind / fast-forward | Done in v0.8 |
 | ✅ | Scratch engine: drag the waveform like a record and hear the song forwards or backwards; Rewind / Forward are heard running backwards / fast | Done in v0.9 |
+| ✅ | Export a song as a new file: WAV 16 / 24 / 32-bit float, FLAC 16 / 24-bit (lossless), MP3 320 kbps; the whole song or only the part between your markers. Saved in `Music/Prism Exports` | Done in v1.0 |
 | ⬜ | Pitch-preserving stretch of a section (BandLab "audio stretch") | Planned |
 | ✅ | Background playback with notification, lock-screen and Bluetooth controls | Done in v0.3 |
 | ✅ | "Open with Prism" from a file manager: a small player pops up over the file manager and plays the file right there | Done in v0.3 |
@@ -99,6 +100,14 @@ Everything lives in `app/src/main/java/com/prism/musicplayer/`. Each file does o
 | `audio/PcmFormat.kt` | How a decoded song is stored for the scratch engine (file header, stereo conversion). Tested. |
 | `audio/PcmDecoder.kt` | Reads a whole song as stereo sound with the phone's own decoders. |
 | `data/PcmCache.kt` | Keeps the three most recent decoded songs in the app's cache so each is only decoded once. |
+| `export/ExportCore.kt` | The list of export formats, the trimming to the markers and the file names. Pure, tested. |
+| `export/WavEncoder.kt` | Writes WAV files (16-bit, 24-bit, 32-bit float). Tested bit for bit. |
+| `export/FlacEncoder.kt` | Writes lossless FLAC files with no library. Tested bit for bit and against FLAC's own checksum. |
+| `export/Lame.kt` | The MP3 encoder (LAME): the Kotlin side of the C code below. |
+| `export/ExportDecoder.kt` | Reads a song as stereo floats (for export). |
+| `export/Exporter.kt` | Runs an export: decode, trim, encode, save into `Music/Prism Exports`. |
+| `ui/ExportDialog.kt` | The "Export song" dialog and its progress window. |
+| `app/src/main/cpp/` | LAME 3.100 (the MP3 encoder, C code) with a small JNI glue file and its `CMakeLists.txt`. |
 | `audio/ScratchEngine.kt` | Connects the scratch sound to the phone's speaker (low-latency audio output). |
 | `audio/PlayheadSmoother.kt` | Evens out the player's position so the zoomed waveform glides. Tested. |
 | `ui/WaveformPanel.kt` | The "Waveform" panel in the player: whole-song view, zoom, scrubbing and the Rewind / Forward buttons. |
@@ -127,6 +136,7 @@ tools/drag-test/run.sh
 tools/bpm-test/run.sh
 tools/wave-test/run.sh
 tools/scratch-test/run.sh
+tools/export-test/run.sh
 ```
 
 ## Building on your own computer (optional)
@@ -173,3 +183,6 @@ Issues and pull requests are welcome.
 ## License
 
 [MIT](LICENSE). Free to use, copy and modify.
+
+The MP3 encoder is **LAME 3.100** (https://lame.sourceforge.io), which is licensed under the LGPL (see `app/src/main/cpp/lame/COPYING`).
+Its source is included in this repository and is built into the app by the build, so you can change it and rebuild.

@@ -54,6 +54,7 @@ import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -93,6 +94,7 @@ import com.prism.musicplayer.data.LibraryOrdering
 import com.prism.musicplayer.data.Move
 import com.prism.musicplayer.data.Song
 import com.prism.musicplayer.data.SortMode
+import com.prism.musicplayer.export.ExportFormat
 import com.prism.musicplayer.formatTime
 import kotlin.math.roundToInt
 
@@ -138,6 +140,29 @@ fun PrismApp(state: PlayerUiState, vm: PlayerViewModel) {
     var showPlayer by rememberSaveable { mutableStateOf(false) }
     var showTheme by rememberSaveable { mutableStateOf(false) }
     var showAlbumDialog by rememberSaveable { mutableStateOf(false) }
+
+    // ---- export plumbing: Android 9 and older need the storage permission first
+    var showExportDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingExport by remember { mutableStateOf<Pair<ExportFormat, Boolean>?>(null) }
+    val exportPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { allowed ->
+        val pending = pendingExport
+        pendingExport = null
+        if (allowed && pending != null) vm.export(pending.first, pending.second) else vm.say("Cancelled. Nothing was exported.")
+    }
+    fun startExport(format: ExportFormat, useMarkers: Boolean) {
+        showExportDialog = false
+        val needsPermission = Build.VERSION.SDK_INT < 29 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            pendingExport = Pair(format, useMarkers)
+            exportPermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            vm.export(format, useMarkers)
+        }
+    }
 
     // ---- album creator plumbing
     val snackbar = remember { SnackbarHostState() }
@@ -288,7 +313,22 @@ fun PrismApp(state: PlayerUiState, vm: PlayerViewModel) {
     }
 
     if (showPlayer && state.currentSong != null) {
-        NowPlayingSheet(state, vm, onDismiss = { showPlayer = false })
+        NowPlayingSheet(state, vm, onDismiss = { showPlayer = false }, onExport = { showExportDialog = true })
+    }
+    if (showExportDialog) {
+        val song = state.currentSong
+        if (song != null) {
+            ExportDialog(
+                title = song.title,
+                marker = state.markers,
+                fullDurationMs = state.fullDurationMs.takeIf { it > 0L } ?: song.durationMs,
+                onExport = ::startExport,
+                onDismiss = { showExportDialog = false },
+            )
+        }
+    }
+    if (state.exporting) {
+        ExportProgressDialog(progress = state.exportProgress, onCancel = vm::cancelExport)
     }
     if (showAlbumDialog) {
         CreateAlbumDialog(
@@ -762,7 +802,7 @@ private fun MiniPlayer(state: PlayerUiState, onToggle: () -> Unit, onOpen: () ->
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NowPlayingSheet(state: PlayerUiState, vm: PlayerViewModel, onDismiss: () -> Unit) {
+private fun NowPlayingSheet(state: PlayerUiState, vm: PlayerViewModel, onDismiss: () -> Unit, onExport: () -> Unit) {
     val song = state.currentSong ?: return
 
     ModalBottomSheet(
@@ -851,6 +891,10 @@ private fun NowPlayingSheet(state: PlayerUiState, vm: PlayerViewModel, onDismiss
             BpmPanel(state = state, vm = vm)
             Spacer(Modifier.height(12.dp))
             MarkerPanel(state = state, vm = vm)
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(onClick = onExport, enabled = !state.exporting, modifier = Modifier.fillMaxWidth()) {
+                Text("Export this song…")
+            }
             Spacer(Modifier.height(12.dp))
             CrossfadePanel(settings = state.crossfade, vm = vm)
             Spacer(Modifier.height(12.dp))

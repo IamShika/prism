@@ -254,6 +254,14 @@ fun main() {
         PcmFormat.toStereo(six, 2, 6, out)
         check("Surround keeps front left and right", out.take(4) == listOf<Short>(1, 2, 4, 5))
         PcmFormat.toStereo(floatArrayOf(0.5f, -0.5f, 2f, -2f, 0f, 0f), 3, 2, out)
+        val f = FloatArray(6)
+        PcmFormat.toStereoFloat(shortArrayOf(-32768, 16384, 0), 3, 1, f)
+        check("Mono 16-bit becomes floats on both sides", f.toList() == listOf(-1f, -1f, 0.5f, 0.5f, 0f, 0f))
+        PcmFormat.toStereoFloat(shortArrayOf(32767, -32768, 1, 2, 3, 4), 3, 2, f)
+        check("Stereo 16-bit becomes floats, and times 32768 gives the same numbers back",
+            f.map { Math.round(it * 32768f) } == listOf(32767, -32768, 1, 2, 3, 4))
+        PcmFormat.toStereoFloat(floatArrayOf(0.25f, -0.5f, 9f, 9f, 0.1f, 0.2f, 9f, 9f), 2, 4, f)
+        check("Surround floats keep front left and right", f.take(4) == listOf(0.25f, -0.5f, 0.1f, 0.2f))
         check("Floating-point sound is scaled and can't overflow", out[0].toInt() in 16380..16390 && out[1].toInt() in -16390..-16380 && out[2].toInt() == 32767 && out[3].toInt() == -32768)
     }
 

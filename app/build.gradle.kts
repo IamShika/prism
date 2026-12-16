@@ -7,6 +7,8 @@ plugins {
 android {
     namespace = "com.prism.musicplayer"
     compileSdk = 35
+    // Versions of the tools that build the MP3 encoder; Gradle downloads them if they are missing.
+    ndkVersion = "26.1.10909125"
 
     defaultConfig {
         applicationId = "com.prism.musicplayer"
@@ -16,6 +18,19 @@ android {
         // before it lets a new version install over an old one.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "0.1.0"
+
+        // The MP3 encoder (LAME, C code in src/main/cpp) is built for these processors:
+        // modern phones, older 32-bit phones, and emulators on a PC.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     // The permanent signing key is read from environment variables that the GitHub
